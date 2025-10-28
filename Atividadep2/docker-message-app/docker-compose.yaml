@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  # RabbitMQ
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Aplicação FastAPI
+  fastapi-app:
+    build: ./app
+    container_name: fastapi_app
+    ports:
+      - "8000:8000"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_QUEUE=message_queue
+    volumes:
+      - ./app:/app
+    command: >
+      sh -c "sleep 10 && 
+             uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
+
+ 
+  rabbitmq-consumer:
+    build: ./app
+    container_name: rabbitmq_consumer
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_QUEUE=message_queue
+    volumes:
+      - ./app:/app
+    command: >
+      sh -c "sleep 15 && 
+             python consumer.py"
+    tty: true
+    stdin_open: true
